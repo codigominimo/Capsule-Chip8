@@ -1,0 +1,10 @@
+name: Capsule-CHIP8
+description: >
+  Emulador de CHIP-8 escrito en Rust que empaqueta un ROM en un único ejecutable.
+  El juego generado guarda su propia partida y sus controles dentro de ese mismo archivo.
+status: active
+phase: stable
+category: virtualization
+featured: false
+goals:
+  - Convertir un ROM de CHIP-8 en un juego autocontenido que se guarda a sí mismo
