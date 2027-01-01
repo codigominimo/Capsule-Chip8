@@ -1,101 +1,107 @@
 # Capsule-CHIP8
 
-Un único ejecutable, `capsule-chip8`, que hace dos cosas:
+**English** | [Español](README.es.md)
 
-- con `--pack`, genera un juego ejecutable a partir de un ROM CHIP-8;
-- al ejecutar un juego generado, corre el emulador con el estado persistido
-  dentro del propio exe.
+**Turn a CHIP-8 ROM into a single self-contained game that saves itself.**
 
-El exe contiene el intérprete, el ROM y una **cápsula** con el estado completo
-de la máquina (registros, RAM, stack, timers y pantalla). El CHIP-8 no tiene
-disco: solo se guarda eso para que el juego continúe donde lo dejó.
+Capsule-CHIP8 is a CHIP-8 emulator written in Rust that packs a ROM into its own
+executable. The result is one file you can copy anywhere: open it, play, close
+it, and the next time you continue exactly where you left off. The save lives
+inside the executable itself, with no separate save or config files.
 
-## Por qué se re-arranca
+| Menu | In game (`Airplane.ch8`) |
+| --- | --- |
+| ![Game menu with Play, Controls, Reset and Quit](docs/menu.png) | ![The Airplane ROM running](docs/game.png) |
 
-Windows y Linux no permiten escribir el fichero que se está ejecutando. Por eso
-el juego generado arranca como *launcher*: copia su imagen a un temporal, lanza
-esa copia con `--inner <ruta original>` y la copia corre el emulador. El original
-queda libre para reescribirse. `capsule-chip8` es esa misma imagen, así que no
-hay plantillas ni binarios auxiliares: solo un exe.
+The in-game interface is in Spanish.
 
-El juego generado lleva una sección inyectada, `.capsule`, con la cabecera
-`CAPSULE1` (versión 3), el mapa de controles, el ROM y dos snapshots de estado
-(A/B). Los snapshots se alternan y todo se valida con CRC32.
+## Features
 
-## Compilar
+- One executable holds the emulator, the ROM and the save state.
+- Full state is saved: registers, RAM, stack, timers and screen.
+- Crash-safe writes with two alternating snapshots validated by CRC32.
+- Configurable controls, stored in the same file.
+- 440 Hz beep for the CHIP-8 sound timer.
+
+## Quick start
+
+You need [Rust](https://rustup.rs). On Linux you also need the X11/Wayland
+headers (`minifb`) and the ALSA headers (`rodio`): `libasound2-dev` on
+Debian/Ubuntu, `alsa-lib-devel` on Fedora.
 
 ```sh
 cargo build --release
-```
-
-En Linux `minifb` necesita las cabeceras de X11/Wayland y `rodio` las de ALSA
-(`libasound2-dev` en Debian/Ubuntu, `alsa-lib-devel` en Fedora).
-
-## Generar y ejecutar
-
-```sh
 target/release/capsule-chip8 --pack --rom roms/Airplane.ch8 --out roms/airplane.exe
-roms/airplane.exe          # abre el menú; JUGAR continúa donde se dejó
-roms/airplane.exe --reset  # aplica el reset y abre el menú
+roms/airplane.exe          # opens the menu
+roms/airplane.exe --reset  # resets the save, then opens the menu
 ```
 
-En Windows el exe generado es una aplicación GUI: al abrirlo no aparece una
-ventana de terminal. `--pack` y la ayuda siguen escribiendo en la consola.
+On Windows the generated game is a GUI application, so no terminal window
+appears. `--pack` and the help text still print to the console.
 
-Al abrir la cápsula aparece un menú:
+## Controls
 
-- `JUGAR`: continúa la partida guardada.
-- `CONTROLES`: abre la pantalla de configuración de botones.
-- `REINICIAR`: vuelve al estado de fábrica y entra al juego.
-- `SALIR`: cierra y guarda.
+| Menu entry | Action |
+| --- | --- |
+| `JUGAR` (Play) | Continue the saved game |
+| `CONTROLES` (Controls) | Remap the keys |
+| `REINICIAR` (Reset) | Restore the factory state and play |
+| `SALIR` (Quit) | Save and close |
 
-Navega con `Arriba`/`Abajo` y confirma con `Enter`. `F1` abre `CONTROLES` desde
-el menú o desde el juego; `Escape` cierra y guarda.
+Move with `Up`/`Down` and confirm with `Enter`. `F1` opens the controls screen
+from the menu or the game. `Escape` saves and closes.
 
-Teclas por defecto: `1234 / qwer / asdf / zxcv`.
-En la pantalla de controles:
+The default keys are `1234 / qwer / asdf / zxcv`. On the controls screen:
 
-- `Izquierda`/`Derecha` eligen una de las 16 teclas CHIP-8.
-- `Arriba`/`Abajo` recorren las teclas anfitrionas; también puedes pulsar
-  directamente la tecla que quieres asignar (`0-9`, `A-Z`, espacio, `Tab`,
-  `Shift`, `Ctrl`, `Alt`, `F2`-`F12`, signos y numérico). Las flechas, `F1`,
-  `Enter` y `Escape` se usan para navegar y no se asignan pulsándolas; para
-  asignar una flecha, usa `Arriba`/`Abajo` hasta que aparezca `UP`, `DN`, `LT`
-  o `RT`.
-- Si la tecla ya estaba asignada a otra ranura, se intercambian.
-- `F1` o `Enter` guarda y vuelve a la pantalla anterior (menú o juego).
-  `F1`, `Enter` y `Escape` no se pueden asignar.
+- `Left`/`Right` select one of the 16 CHIP-8 keys.
+- Press the key you want to assign (`0-9`, `A-Z`, space, `Tab`, `Shift`, `Ctrl`,
+  `Alt`, `F2`-`F12`, punctuation and numpad), or cycle through them with
+  `Up`/`Down`. Arrow keys can only be assigned by cycling (`UP`, `DN`, `LT`,
+  `RT`).
+- If the key was already in use, the two slots swap.
+- `F1` or `Enter` saves and goes back. `F1`, `Enter` and `Escape` cannot be
+  assigned.
 
-El mapa se guarda en el propio exe, en posiciones fijas de la cabecera
-`CAPSULE1`: 16 bytes en el offset 36 (uno por tecla CHIP-8) y su CRC32 en el
-offset 52. `--reset` no borra los controles.
+Resetting the game keeps your controls.
 
-Cuando el sound timer del Chip8 es mayor que cero suena un tono de 440 Hz; se
-apaga en cuanto llega a cero. Si no hay dispositivo de audio, el emulador sigue
-corriendo sin sonido.
+## How it works
 
-## Persistencia
+Windows and Linux do not let a program overwrite its own running file. So the
+game starts as a *launcher*: it copies itself to a temporary file, runs that copy
+with `--inner <original path>`, and the copy runs the emulator, leaving the
+original free to be rewritten. `capsule-chip8` is that same image, so there are
+no templates or helper binaries.
 
-- `CPU/RAM/GFX`: checkpoint al final de cada frame, al salir y al arrancar con
-  `--reset`. El reloj de emulación va a ~600 instrucciones/s y los timers a
-  60 Hz mediante un acumulador de tiempo, aunque la ventana no alcance 60 fps.
-- Todo se escribe a un temporal y se reemplaza de forma atómica. Si matas el
-  proceso a mitad de escritura, el exe original sigue intacto. Los temporales
-  huérfanos (incluidos los `~RF*.TMP` de Windows) se limpian al arrancar.
+The generated game carries an injected `.capsule` section with the `CAPSULE1`
+header (version 3), the key map, the ROM and two state snapshots (A/B). The key
+map sits at fixed header positions: 16 bytes at offset 36 (one per CHIP-8 key)
+and their CRC32 at offset 52.
 
-## Verificación
+A checkpoint is taken at the end of every frame, on exit and on `--reset`.
+Emulation runs at about 600 instructions per second and the timers at 60 Hz,
+driven by elapsed time. Every write goes to a temporary file that atomically
+replaces the original, so killing the process mid-write leaves the game intact.
+Leftover temporary files are removed at startup.
+
+## Verification
 
 ```sh
+target/release/capsule-chip8 --pack --rom roms/test.ch8 --out roms/test-capsule.exe
 cargo run --release --example selftest -- roms/test-capsule.exe
 ```
 
-Comprueba que registros, RAM, stack, timers y pantalla sobreviven a dos
-checkpoints consecutivos y que el exe no cambia de tamaño.
+Checks that registers, RAM, stack, timers and screen survive two consecutive
+checkpoints and that the executable does not change size.
 
-## Limitaciones conocidas
+## Known limitations
 
-- El patrón auto-copia + exec + reescritura dispara falsos positivos de
-  antivirus. Es inherente a "exe autocontenido" en Windows y Linux.
-- El patcher PE respeta `VirtualSize` (debe cuadrar con la VA de la siguiente
-  sección) y solo modifica `SizeOfRawData`.
-- Un mutex nominal evita dos instancias del mismo juego a la vez.
+- The copy, run and rewrite pattern can trigger antivirus false positives. It is
+  inherent to a self-contained executable that saves into itself.
+- The PE patcher keeps `VirtualSize` (it must match the next section's virtual
+  address) and only changes `SizeOfRawData`.
+- A named mutex prevents two instances of the same game at once.
+- If there is no audio device, the emulator runs silently.
+
+## License
+
+[MIT](LICENSE)
